@@ -6,11 +6,11 @@
  * Both input files are deleted when it finishes.
  */
 $DIR = __DIR__;
-$in = json_decode(file_get_contents("$DIR/setup.json"), true);
+$in = is_file("$DIR/setup.json") ? json_decode(file_get_contents("$DIR/setup.json"), true) : [];
 $userTok = trim(file_get_contents("$DIR/token.txt"));
 $GV = 'v23.0'; $G = "https://graph.facebook.com/$GV";
 function get($url, $p) { $r = json_decode(file_get_contents($url . '?' . http_build_query($p)), true); if (!$r || isset($r['error'])) { fwrite(STDERR, "ERR " . json_encode($r['error'] ?? $r) . "\n"); exit(1);} return $r; }
-$ll = get("$G/oauth/access_token", ['grant_type' => 'fb_exchange_token', 'client_id' => $in['app_id'], 'client_secret' => $in['app_secret'], 'fb_exchange_token' => $userTok]);
+if (!empty($in['app_secret'])) { $ll = get("$G/oauth/access_token", ['grant_type' => 'fb_exchange_token', 'client_id' => $in['app_id'], 'client_secret' => $in['app_secret'], 'fb_exchange_token' => $userTok]); } else { $ll = ['access_token' => $userTok]; }
 $pages = get("$G/me/accounts", ['access_token' => $ll['access_token'], 'fields' => 'id,name,access_token,instagram_business_account{id,username}']);
 $page = null;
 foreach ($pages['data'] as $p) { if (!empty($p['instagram_business_account'])) { $page = $p; break; } }
@@ -33,6 +33,6 @@ file_put_contents("$DIR/config.php", "<?php\nreturn " . var_export($cfg, true) .
 chmod("$DIR/config.php", 0600);
 @unlink("$DIR/token.txt"); @unlink("$DIR/setup.json");
 echo "Configured: Page '{$cfg['page_name']}' ({$cfg['page_id']}), Instagram @{$cfg['ig_username']} ({$cfg['ig_user_id']})\n";
-$dbg = get("$G/debug_token", ['input_token' => $cfg['page_token'], 'access_token' => $in['app_id'] . '|' . $in['app_secret']]);
+$dbg = get("$G/debug_token", ['input_token' => $cfg['page_token'], 'access_token' => $cfg['page_token']]);
 echo "Page token expires: " . (($dbg['data']['expires_at'] ?? 0) ? date('c', $dbg['data']['expires_at']) : 'never') . "\n";
 echo "Scopes: " . implode(',', $dbg['data']['scopes'] ?? []) . "\n";
