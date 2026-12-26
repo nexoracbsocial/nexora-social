@@ -8,6 +8,7 @@
  * Options:  --dry        show what is due, publish nothing
  *           --only=ID    publish only this entry (ignores the due-time window)
  *           --net=ig|fb  limit --only to one network
+ *           --prep       with --only: build the Instagram post and wait until it is ready, but don't publish
  *           --check      verify the token / account ids and exit
  */
 
@@ -17,7 +18,8 @@ $cfg = require $DIR . '/config.php';
 $GV  = $cfg['graph_version'] ?? 'v23.0';
 $G   = "https://graph.facebook.com/$GV";
 
-$opts = getopt('', ['dry', 'only:', 'net:', 'check']);
+$opts = getopt('', ['dry', 'only:', 'net:', 'check', 'prep']);
+$PREP = isset($opts['prep']);
 $DRY  = isset($opts['dry']);
 $ONLY = $opts['only'] ?? null;
 $NET  = $opts['net'] ?? null;
@@ -99,6 +101,7 @@ function ig_publish($e) {
     } else {
         $c = g('POST', "$ig/media", ['image_url' => $media[0], 'caption' => $cap])['id']; ig_wait($c);
     }
+    if (!empty($GLOBALS['PREP'])) return "container $c FINISHED (not published)";
     $r = g('POST', "$ig/media_publish", ['creation_id' => $c]);
     return $r['id'];
 }
@@ -161,6 +164,7 @@ foreach ($sched['posts'] as $e) {
         $st = $state[$id][$k] ?? ['status' => 'pending', 'tries' => 0];
         if ($st['status'] === 'published') continue;
         if ($st['tries'] >= ($cfg['max_tries'] ?? 3) && $ONLY === null) continue;
+        if ($PREP) { if ($k !== 'ig' || $ONLY === null) continue; try { logmsg("PREP $id ig {$e['type']}: " . ig_publish($e)); } catch (Exception $ex) { logmsg("PREP FAIL $id ig: " . $ex->getMessage()); } continue; }
         if ($DRY) { logmsg("DRY due: $id $k {$e['type']} " . count($e['media']) . ' media'); continue; }
         try {
             $pid = $k === 'ig' ? ig_publish($e) : fb_publish($e);
