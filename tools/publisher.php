@@ -18,7 +18,7 @@ $cfg = require $DIR . '/config.php';
 $GV  = $cfg['graph_version'] ?? 'v23.0';
 $G   = "https://graph.facebook.com/$GV";
 
-$opts = getopt('', ['dry', 'only:', 'net:', 'check', 'prep']);
+$opts = getopt('', ['dry', 'only:', 'net:', 'check', 'prep', 'perms']);
 $PREP = isset($opts['prep']);
 $DRY  = isset($opts['dry']);
 $ONLY = $opts['only'] ?? null;
@@ -142,6 +142,10 @@ function fb_publish($e) {
 }
 
 // ---- main ----
+if (isset($opts['perms'])) {
+    $d = g('GET', 'debug_token', ['input_token' => $cfg['page_token']]);
+    echo implode(',', $d['data']['scopes'] ?? []) . "\n"; exit(0);
+}
 if (isset($opts['check'])) {
     $me = g('GET', $cfg['page_id'], ['fields' => 'name,instagram_business_account{username}']);
     echo json_encode($me, JSON_PRETTY_PRINT) . "\n"; exit(0);
@@ -170,6 +174,13 @@ foreach ($sched['posts'] as $e) {
             $pid = $k === 'ig' ? ig_publish($e) : fb_publish($e);
             $st = ['status' => 'published', 'tries' => $st['tries'] + 1, 'post_id' => $pid, 'at' => date('c')];
             logmsg("OK   $id $k {$e['type']} -> $pid");
+            if (!empty($e['first_comment']) && $e['type'] !== 'STORY') {
+                try {
+                    $target = $pid;
+                    $cm = g('POST', "$target/comments", ['message' => $e['first_comment']]);
+                    $st['comment_id'] = $cm['id'] ?? ''; logmsg("CMT  $id $k -> " . ($cm['id'] ?? '?'));
+                } catch (Exception $ce) { logmsg("CMT  $id $k skipped: " . $ce->getMessage()); }
+            }
         } catch (Exception $ex) {
             $st = ['status' => 'error', 'tries' => $st['tries'] + 1, 'error' => $ex->getMessage(), 'at' => date('c')];
             logmsg("FAIL $id $k {$e['type']}: " . $ex->getMessage());
